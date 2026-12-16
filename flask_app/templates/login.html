@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+
+{% block title %}Owner Sign In — AuraMart{% endblock %}
+
+{% block header_action %}
+  <a href="{{ url_for('index') }}" class="btn btn-outline">Back to Store</a>
+{% endblock %}
+
+{% block content %}
+<section style="max-width: 420px; margin: 48px auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 28px 24px;">
+  <h1 style="font-size: 24px; margin-bottom: 6px;">Owner Admin Sign In</h1>
+  <p style="margin: 0 0 20px; font-size: 14px; color: var(--muted);">
+    Enter your boutique owner password to manage products, stock, and delivery rules.
+  </p>
+
+  <form method="POST" action="{{ url_for('login') }}" style="display: flex; flex-direction: column; gap: 14px;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+
+    <div style="display: flex; flex-direction: column; gap: 6px;">
+      <label for="password" style="font-size: 13px; font-weight: 600;">Admin Password</label>
+      <input type="password" id="password" name="password" required autofocus
+             placeholder="Enter owner password"
+             style="min-height: 44px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg);" />
+    </div>
+
+    <button type="submit" class="btn btn-primary" style="width: 100%;">
+      Sign In to Dashboard
+    </button>
+  </form>
+</section>
+{% endblock %}

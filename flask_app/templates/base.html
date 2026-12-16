@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}AuraMart — Kigali Perfumes, Body Mists &amp; Essentials{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #FAF6F0;
+      --surface: #FFFFFF;
+      --text: #1E1420;
+      --muted: #5E525C;
+      --border: #EAE0D2;
+      --plum: #4A1942;
+      --plum-hover: #381132;
+      --gold: #D49B1A;
+      --gold-soft: #FEF7E5;
+      --rose-soft: #FDF2F5;
+      --whatsapp: #25D366;
+      --whatsapp-dark: #1DA851;
+      --free-bg: #ECFDF5;
+      --free-text: #15803D;
+      --free-border: #BBF7D0;
+      --neutral-bg: #F6F2EC;
+      --neutral-text: #554B52;
+      --danger: #B91C1C;
+      --danger-bg: #FEF2F2;
+      --radius-md: 10px;
+      --radius-lg: 16px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-size: 15px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    h1, h2, h3, .brand-wordmark {
+      font-family: 'Playfair Display', Georgia, serif;
+      margin: 0;
+      color: var(--text);
+    }
+
+    a { color: inherit; text-decoration: none; }
+
+    button, input, select, textarea {
+      font-family: inherit;
+      font-size: inherit;
+    }
+
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+
+    .container {
+      width: 100%;
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 0 16px;
+    }
+
+    /* Attractive Deep Plum & Gold Delivery Policy Banner */
+    .delivery-banner {
+      background: linear-gradient(90deg, #4A1942 0%, #5E2252 50%, #4A1942 100%);
+      border-bottom: 1px solid rgba(212, 155, 26, 0.35);
+      padding: 10px 16px;
+      font-size: 13px;
+      color: #FAF6F0;
+      text-align: center;
+      line-height: 1.45;
+    }
+    .delivery-banner strong { font-weight: 700; color: #F8D06B; }
+
+    /* Top Navigation Bar */
+    .site-header {
+      background-color: rgba(255, 255, 255, 0.96);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 40;
+    }
+    .header-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      min-height: 64px;
+    }
+    .brand-wordmark {
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--plum);
+      white-space: nowrap;
+    }
+    .header-nav {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+    .nav-link {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--muted);
+      white-space: nowrap;
+      transition: color 0.15s ease;
+    }
+    .nav-link:hover { color: var(--plum); }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .cart-trigger-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background-color: var(--plum);
+      color: #FFFFFF;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 16px;
+      min-height: 44px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.15s ease, transform 0.15s ease;
+    }
+    .cart-trigger-btn:hover { background-color: var(--plum-hover); }
+    .cart-badge-count {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 22px;
+      height: 22px;
+      padding: 0 6px;
+      border-radius: 6px;
+      background-color: var(--gold);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    /* Flash Notifications */
+    .flash-stack {
+      margin-top: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .flash-msg {
+      padding: 12px 16px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 500;
+      border: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .flash-msg.success {
+      background: var(--free-bg);
+      color: var(--free-text);
+      border-color: var(--free-border);
+    }
+    .flash-msg.error {
+      background: var(--danger-bg);
+      color: var(--danger);
+      border-color: #FECACA;
+    }
+
+    /* Shared Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 44px;
+      padding: 10px 18px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+    }
+    .btn-primary {
+      background-color: var(--plum);
+      color: #FFFFFF;
+    }
+    .btn-primary:hover { background-color: var(--plum-hover); }
+    .btn-gold {
+      background-color: var(--gold);
+      color: var(--text);
+      font-weight: 700;
+    }
+    .btn-gold:hover { background-color: #BA8611; }
+    .btn-whatsapp {
+      background-color: var(--whatsapp);
+      color: #072B15;
+      font-weight: 700;
+    }
+    .btn-whatsapp:hover { background-color: var(--whatsapp-dark); color: #FFFFFF; }
+    .btn-outline {
+      background-color: var(--surface);
+      color: var(--text);
+      border-color: var(--border);
+    }
+    .btn-outline:hover { border-color: var(--gold); color: var(--plum); }
+    .btn-danger {
+      background-color: var(--danger-bg);
+      color: var(--danger);
+      border-color: #FECACA;
+    }
+    .btn-danger:hover { background-color: #FEE2E2; }
+
+    /* Footer */
+    .site-footer {
+      margin-top: 64px;
+      background-color: var(--surface);
+      border-top: 1px solid var(--border);
+      padding: 36px 16px;
+    }
+    .footer-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .hygiene-policy {
+      padding: 14px 16px;
+      border-radius: 10px;
+      background-color: var(--bg);
+      border: 1px solid var(--border);
+      font-size: 13px;
+      color: #4A3B45;
+    }
+    .footer-meta {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    @media (max-width: 640px) {
+      .header-nav { display: none; }
+      .brand-wordmark { font-size: 20px; }
+      .cart-trigger-btn { padding: 8px 12px; font-size: 13px; }
+    }
+  </style>
+  {% block extra_head %}{% endblock %}
+</head>
+<body>
+  <div class="delivery-banner">
+    Delivery is available across Kigali. <strong>Selected perfumes include FREE Delivery.</strong> For all other items, delivery is available with the transport/moto fee paid directly by the buyer upon arrival (or free store pickup).
+  </div>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="{{ url_for('index') }}" class="brand-wordmark">AuraMart</a>
+
+      <nav class="header-nav" aria-label="Primary Navigation">
+        <a href="{{ url_for('index') }}" class="nav-link">Storefront</a>
+        <a href="{{ url_for('index', category='Perfumes') }}" class="nav-link">Perfumes</a>
+        <a href="{{ url_for('index', category='Body Mists') }}" class="nav-link">Body Mists</a>
+        <a href="{{ url_for('index', category='Undergarments') }}" class="nav-link">Undergarments</a>
+        <a href="{{ url_for('admin_dashboard') }}" class="nav-link">Owner Admin</a>
+      </nav>
+
+      <div class="header-actions">
+        {% block header_action %}
+        <button type="button" id="openCartBtn" class="cart-trigger-btn" aria-label="Open shopping bag">
+          <span>Bag</span>
+          <span class="cart-badge-count tabular-nums" id="headerCartCount">{{ cart_count }}</span>
+        </button>
+        {% endblock %}
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="flash-stack" role="status">
+          {% for category, message in messages %}
+            <div class="flash-msg {{ category }}">{{ message }}</div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div class="hygiene-policy">
+        <strong>Hygiene &amp; Return Policy:</strong> For hygiene reasons, opened perfumes, body mists, and undergarments cannot be returned or exchanged.
+      </div>
+      <div class="footer-meta">
+        <span>AuraMart Kigali &middot; Perfumes, Body Mists &amp; Men's Essentials &middot; WhatsApp: +250 781 555 266</span>
+        <a href="{{ url_for('admin_dashboard') }}">Owner Inventory Panel</a>
+      </div>
+    </div>
+  </footer>
+
+  {% block extra_scripts %}{% endblock %}
+</body>
+</html>

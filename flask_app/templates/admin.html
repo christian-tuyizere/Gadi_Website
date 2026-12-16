@@ -1,0 +1,245 @@
+{% extends "base.html" %}
+
+{% block title %}Owner Admin Dashboard — AuraMart{% endblock %}
+
+{% block header_action %}
+  <div style="display: flex; align-items: center; gap: 8px;">
+    <a href="{{ url_for('index') }}" class="btn btn-outline">View Store</a>
+    <a href="{{ url_for('logout') }}" class="btn btn-outline">Sign Out</a>
+  </div>
+{% endblock %}
+
+{% block extra_head %}
+<style>
+  .admin-layout {
+    margin-top: 24px;
+    display: grid;
+    grid-template-columns: 360px 1fr;
+    gap: 24px;
+    align-items: start;
+  }
+  @media (max-width: 900px) {
+    .admin-layout {
+      grid-template-columns: 1fr;
+    }
+  }
+  .admin-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 20px;
+  }
+  .admin-form {
+    margin-top: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .admin-field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .admin-field label {
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .admin-input {
+    width: 100%;
+    min-height: 42px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+  }
+  .checkbox-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--gold-soft);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .inventory-list {
+    margin-top: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .inventory-card {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  .inventory-info {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 220px;
+    flex: 1;
+  }
+  .inventory-thumb {
+    width: 56px;
+    height: 56px;
+    border-radius: 8px;
+    object-fit: cover;
+    background: #F3EFE6;
+    border: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .inventory-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .mini-btn {
+    min-height: 38px;
+    padding: 6px 12px;
+    font-size: 12px;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="admin-layout">
+  <section class="admin-panel">
+    <h1 style="font-size: 22px;">Add New Product</h1>
+    <p style="margin: 4px 0 0; font-size: 13px; color: var(--muted);">
+      Upload an item directly from your phone or computer.
+    </p>
+
+    <form method="POST" action="{{ url_for('admin_add_product') }}" enctype="multipart/form-data" class="admin-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+
+      <div class="admin-field">
+        <label for="name">Product Name</label>
+        <input type="text" id="name" name="name" required placeholder="e.g., Vanilla Oud Perfume (100ml)" class="admin-input" />
+      </div>
+
+      <div class="admin-field">
+        <label for="category">Category</label>
+        <select id="category" name="category" required class="admin-input">
+          {% for cat in categories %}
+            <option value="{{ cat }}">{{ cat }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="admin-field">
+        <label for="price_rwf">Price (RWF)</label>
+        <input type="number" id="price_rwf" name="price_rwf" required min="100" step="100" placeholder="e.g., 15000" class="admin-input" />
+      </div>
+
+      <div class="admin-field">
+        <label for="description">Description / Scent Notes</label>
+        <textarea id="description" name="description" rows="2" placeholder="Scent profile, fabric details, or bottle volume..." class="admin-input" style="min-height: 72px;"></textarea>
+      </div>
+
+      <div class="admin-field">
+        <label for="sizes">Available Sizes (Optional, comma-separated)</label>
+        <input type="text" id="sizes" name="sizes" placeholder="e.g., M, L, XL" class="admin-input" />
+      </div>
+
+      <div class="admin-field">
+        <label for="image">Product Photo (PNG, JPG, WEBP)</label>
+        <input type="file" id="image" name="image" accept=".png,.jpg,.jpeg,.webp" class="admin-input" style="padding: 8px;" />
+      </div>
+
+      <label class="checkbox-row">
+        <input type="checkbox" name="free_delivery" style="width: 18px; height: 18px;" />
+        <span>Include Free Kigali Delivery for this item</span>
+      </label>
+
+      <button type="submit" class="btn btn-gold" style="width: 100%;">
+        Publish Product to Store
+      </button>
+    </form>
+  </section>
+
+  <section class="admin-panel">
+    <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px;">
+      <h2 style="font-size: 22px;">Inventory ({{ products | length }})</h2>
+    </div>
+
+    <div class="inventory-list">
+      {% for p in products %}
+        <div class="inventory-card">
+          <div class="inventory-info">
+            {% if p.image_filename %}
+              <img src="{{ url_for('static', filename='uploads/' + p.image_filename) }}" alt="{{ p.name }}" class="inventory-thumb" />
+            {% else %}
+              <div class="inventory-thumb" style="display:flex;align-items:center;justify-content:center;font-size:11px;color:#7D6A37;font-weight:600;">No Photo</div>
+            {% endif %}
+            <div>
+              <div style="font-weight: 700; font-size: 15px;">{{ p.name }}</div>
+              <div style="font-size: 13px; color: var(--muted);" class="tabular-nums">
+                {{ p.category }} &middot; {{ p.price_rwf | rwf }}
+                {% if p.size_list %} &middot; Sizes: {{ p.size_list | join(', ') }}{% endif %}
+              </div>
+              <div style="font-size: 12px; margin-top: 3px; font-weight: 600;">
+                {% if p.in_stock %}
+                  <span style="color: var(--free-text);">In Stock</span>
+                {% else %}
+                  <span style="color: var(--danger);">Out of Stock</span>
+                {% endif %}
+                &middot;
+                {% if p.free_delivery %}
+                  <span style="color: var(--free-text);">Free Delivery</span>
+                {% else %}
+                  <span style="color: var(--muted);">Buyer Pays Transport</span>
+                {% endif %}
+              </div>
+            </div>
+          </div>
+
+          <div class="inventory-actions">
+            <form method="POST" action="{{ url_for('admin_toggle_stock', product_id=p.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <button type="submit" class="btn btn-outline mini-btn">
+                {% if p.in_stock %}Mark Out of Stock{% else %}Mark In Stock{% endif %}
+              </button>
+            </form>
+
+            <form method="POST" action="{{ url_for('admin_toggle_delivery', product_id=p.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <button type="submit" class="btn btn-outline mini-btn">
+                {% if p.free_delivery %}Disable Free Delivery{% else %}Enable Free Delivery{% endif %}
+              </button>
+            </form>
+
+            <form method="POST" action="{{ url_for('admin_delete_product', product_id=p.id) }}"
+                  class="delete-product-form" data-product-name="{{ p.name }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <button type="submit" class="btn btn-danger mini-btn">Delete</button>
+            </form>
+          </div>
+        </div>
+      {% else %}
+        <p style="color: var(--muted);">No products in inventory yet.</p>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  document.querySelectorAll(".delete-product-form").forEach(function (form) {
+    form.addEventListener("submit", function (e) {
+      var name = form.getAttribute("data-product-name") || "this product";
+      if (!window.confirm("Delete " + name + "?")) {
+        e.preventDefault();
+      }
+    });
+  });
+</script>
+{% endblock %}
