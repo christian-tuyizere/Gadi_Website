@@ -1,30 +1,46 @@
 {% extends "base.html" %}
 
-{% block title %}Owner Sign In — AuraMart{% endblock %}
+{% block title %}{% if setup_required %}Set Up Owner Password{% else %}Owner Sign In{% endif %} — {{ shop_name }}{% endblock %}
 
 {% block header_action %}
-  <a href="{{ url_for('index') }}" class="btn btn-outline">Back to Store</a>
+  <a href="{{ url_for('storefront.index') }}" class="btn btn-outline mini-btn">Back to Store</a>
 {% endblock %}
 
 {% block content %}
-<section style="max-width: 420px; margin: 48px auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 28px 24px;">
-  <h1 style="font-size: 24px; margin-bottom: 6px;">Owner Admin Sign In</h1>
-  <p style="margin: 0 0 20px; font-size: 14px; color: var(--muted);">
-    Enter your boutique owner password to manage products, stock, and delivery rules.
-  </p>
+<section class="login-card">
+  {% if setup_required %}
+    <h1 class="login-title">Create Owner Password</h1>
+    <p class="login-sub">
+      First-time setup: choose a strong password (at least 8 characters) to lock your {{ shop_name }} Owner Dashboard.
+    </p>
+  {% else %}
+    <h1 class="login-title">Owner Sign In</h1>
+    <p class="login-sub">
+      Enter your owner password to manage products, prices, stock, and delivery rules.
+    </p>
+  {% endif %}
 
-  <form method="POST" action="{{ url_for('login') }}" style="display: flex; flex-direction: column; gap: 14px;">
+  <form method="POST" action="{{ url_for('admin.login') }}" class="admin-form login-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
 
-    <div style="display: flex; flex-direction: column; gap: 6px;">
-      <label for="password" style="font-size: 13px; font-weight: 600;">Admin Password</label>
+    <div class="form-field">
+      <label for="password">{% if setup_required %}New Owner Password{% else %}Owner Password{% endif %}</label>
       <input type="password" id="password" name="password" required autofocus
-             placeholder="Enter owner password"
-             style="min-height: 44px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg);" />
+             {% if setup_required %}minlength="8"{% endif %}
+             placeholder="{% if setup_required %}At least 8 characters{% else %}Enter owner password{% endif %}"
+             class="admin-input" />
     </div>
 
-    <button type="submit" class="btn btn-primary" style="width: 100%;">
-      Sign In to Dashboard
+    {% if setup_required %}
+      <div class="form-field">
+        <label for="confirm_password">Confirm Password</label>
+        <input type="password" id="confirm_password" name="confirm_password" required minlength="8"
+               placeholder="Re-enter your password" class="admin-input" />
+      </div>
+    {% endif %}
+
+    <button type="submit" class="btn btn-primary btn-full">
+      {% if setup_required %}Save Password &amp; Open Dashboard{% else %}Sign In to Dashboard{% endif %}
     </button>
   </form>
 </section>

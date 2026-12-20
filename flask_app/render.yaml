@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: auramart-kigali
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app
+    envVars:
+      - key: SHOP_NAME
+        value: AuraMart
+      - key: SHOP_WHATSAPP
+        value: "250781555266"
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true

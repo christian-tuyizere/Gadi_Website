@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+
+{% block title %}Error {{ code }} — {{ shop_name }}{% endblock %}
+
+{% block content %}
+<section class="login-card error-card">
+  <h1 class="login-title">{{ code }}</h1>
+  <p class="login-sub">{{ message }}</p>
+  <a href="{{ url_for('storefront.index') }}" class="btn btn-primary">Back to {{ shop_name }}</a>
+</section>
+{% endblock %}

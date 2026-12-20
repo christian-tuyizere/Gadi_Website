@@ -1,0 +1,158 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private shopper profile and saved language/delivery preferences",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID matching document ID" },
+        "displayName": { "type": "string", "description": "Optional Google display name" },
+        "lang": { "type": "string", "enum": ["en", "rw"], "description": "Preferred storefront language" },
+        "savedArea": { "type": "string", "description": "Optional Kigali delivery neighborhood" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server last update timestamp" }
+      },
+      "required": ["uid", "displayName", "lang", "savedArea", "createdAt", "updatedAt"]
+    },
+    "CartSyncItem": {
+      "title": "CartSyncItem",
+      "description": "Synced bag item saved for a signed-in customer",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "productId": { "type": "integer", "description": "AuraMart numeric product ID" },
+        "qty": { "type": "integer", "description": "Quantity between 1 and 50" },
+        "size": { "type": "string", "description": "Selected option or size label" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp" }
+      },
+      "required": ["ownerId", "productId", "qty", "size", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer order recorded on checkout for tracking and store fulfillment",
+      "type": "object",
+      "properties": {
+        "orderCode": { "type": "string", "description": "Short AuraMart order reference code" },
+        "ownerId": { "type": "string", "description": "Customer Firebase Auth UID" },
+        "items": { "type": "array", "description": "Bounded list of ordered items (max 30)" },
+        "subtotalRwf": { "type": "integer", "description": "Numeric sum of priced items in RWF" },
+        "subtotalLabel": { "type": "string", "description": "Formatted RWF or TBA display total" },
+        "hasTbaItems": { "type": "boolean", "description": "Whether any item requires WhatsApp price confirmation" },
+        "hasFreeDelivery": { "type": "boolean", "description": "Whether order qualifies for free Kigali delivery" },
+        "deliveryMethod": { "type": "string", "enum": ["Delivery", "Store Pickup"] },
+        "neighborhood": { "type": "string", "description": "Optional Kigali area" },
+        "lang": { "type": "string", "enum": ["en", "rw"] },
+        "status": {
+          "type": "string",
+          "enum": ["Pending", "Confirmed", "Out for Delivery", "Delivered", "Cancelled"]
+        },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["Unpaid", "Awaiting Verification", "Paid", "Pay on Delivery"]
+        },
+        "paymentChannel": {
+          "type": "string",
+          "enum": ["WhatsApp", "MTN MoMo", "Airtel Money", "Hosted Link"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "orderCode",
+        "ownerId",
+        "items",
+        "subtotalRwf",
+        "subtotalLabel",
+        "hasTbaItems",
+        "hasFreeDelivery",
+        "deliveryMethod",
+        "neighborhood",
+        "lang",
+        "status",
+        "paymentStatus",
+        "paymentChannel",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProductOverride": {
+      "title": "ProductOverride",
+      "description": "Storefront catalog product created or updated by a verified store admin",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "integer" },
+        "name": { "type": "string" },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Perfumes",
+            "Body Mists",
+            "Undergarments",
+            "Caps & Hats",
+            "Hair Bonnets",
+            "Belts & Jewelry",
+            "Essentials"
+          ]
+        },
+        "priceRwf": { "type": "integer" },
+        "description": { "type": "string" },
+        "sizes": { "type": "array" },
+        "imageUrl": { "type": "string" },
+        "freeDelivery": { "type": "boolean" },
+        "inStock": { "type": "boolean" },
+        "deleted": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string" }
+      },
+      "required": [
+        "productId",
+        "name",
+        "category",
+        "priceRwf",
+        "description",
+        "sizes",
+        "imageUrl",
+        "freeDelivery",
+        "inStock",
+        "deleted",
+        "updatedAt",
+        "updatedBy"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Server-managed admin allowlist marker document",
+      "type": "object",
+      "properties": {
+        "role": { "type": "string", "enum": ["admin"] },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["role", "grantedAt"]
+    }
+  },
+  "auth": {
+    "providers": ["google.com"]
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private shopper profile and preferences, strictly accessible to owner or verified admin"
+    },
+    "/users/{userId}/cart/{itemId}": {
+      "schema": { "$ref": "#/entities/CartSyncItem" },
+      "description": "Private synced shopping bag items owned by userId"
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer orders readable only by the owning customer or verified admin"
+    },
+    "/productOverrides/{productId}": {
+      "schema": { "$ref": "#/entities/ProductOverride" },
+      "description": "Publicly readable catalog overrides writable strictly by verified admins"
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Admin role allowlist collection (client writes denied)"
+    }
+  }
+}

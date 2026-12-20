@@ -27,6 +27,49 @@ export default defineConfig(() => {
           }
         },
       },
+      // Dev-only tokenized download endpoint for the updated production zip.
+      // Never runs during `vite build` and never places source archives in public/.
+      {
+        name: 'private-dev-zip-download',
+        apply: 'serve',
+        configureServer(server) {
+          const downloadRoute =
+            '/__download/a6d386cccb43afac4ec7fe3832371e50/auramart-kigali-production.zip';
+          const zipPath = path.resolve(__dirname, 'auramart-kigali-production.zip');
+          server.middlewares.use((req, res, next) => {
+            const urlPath = (req.url || '').split('?')[0];
+            if (urlPath !== downloadRoute) {
+              return next();
+            }
+            if (req.method !== 'GET' && req.method !== 'HEAD') {
+              res.statusCode = 405;
+              res.end('Method Not Allowed');
+              return;
+            }
+            if (!fs.existsSync(zipPath)) {
+              res.statusCode = 404;
+              res.end('Archive not found');
+              return;
+            }
+            const stat = fs.statSync(zipPath);
+            res.setHeader('Content-Type', 'application/zip');
+            res.setHeader(
+              'Content-Disposition',
+              'attachment; filename="auramart-kigali-production.zip"',
+            );
+            res.setHeader('Content-Length', String(stat.size));
+            res.setHeader('Cache-Control', 'no-store');
+            res.setHeader('X-Content-Type-Options', 'nosniff');
+            res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+            if (req.method === 'HEAD') {
+              res.statusCode = 200;
+              res.end();
+              return;
+            }
+            fs.createReadStream(zipPath).pipe(res);
+          });
+        },
+      },
     ],
     // Pre-bundle pre-installed React hook libraries at boot so lazy discovery
     // with HMR disabled cannot split React across mismatched .vite/deps hashes.

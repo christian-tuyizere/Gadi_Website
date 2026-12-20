@@ -1,131 +1,157 @@
 {% extends "base.html" %}
 
-{% block title %}Owner Admin Dashboard — AuraMart{% endblock %}
+{% block title %}Owner Admin Dashboard — {{ shop_name }}{% endblock %}
 
 {% block header_action %}
-  <div style="display: flex; align-items: center; gap: 8px;">
-    <a href="{{ url_for('index') }}" class="btn btn-outline">View Store</a>
-    <a href="{{ url_for('logout') }}" class="btn btn-outline">Sign Out</a>
+  <div class="admin-header-actions">
+    <a href="{{ url_for('storefront.index') }}" class="btn btn-outline mini-btn">View Store</a>
+    <form method="POST" action="{{ url_for('admin.logout') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <button type="submit" class="btn btn-outline mini-btn">Sign Out</button>
+    </form>
   </div>
 {% endblock %}
 
-{% block extra_head %}
-<style>
-  .admin-layout {
-    margin-top: 24px;
-    display: grid;
-    grid-template-columns: 360px 1fr;
-    gap: 24px;
-    align-items: start;
-  }
-  @media (max-width: 900px) {
-    .admin-layout {
-      grid-template-columns: 1fr;
-    }
-  }
-  .admin-panel {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    padding: 20px;
-  }
-  .admin-form {
-    margin-top: 14px;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-  .admin-field {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-  }
-  .admin-field label {
-    font-size: 13px;
-    font-weight: 600;
-  }
-  .admin-input {
-    width: 100%;
-    min-height: 42px;
-    padding: 8px 12px;
-    border-radius: 8px;
-    border: 1px solid var(--border);
-    background: var(--bg);
-  }
-  .checkbox-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 10px 12px;
-    border-radius: 8px;
-    border: 1px solid var(--border);
-    background: var(--gold-soft);
-    font-size: 13px;
-    font-weight: 600;
-  }
-
-  .inventory-list {
-    margin-top: 14px;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-  .inventory-card {
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 14px;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-  }
-  .inventory-info {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-width: 220px;
-    flex: 1;
-  }
-  .inventory-thumb {
-    width: 56px;
-    height: 56px;
-    border-radius: 8px;
-    object-fit: cover;
-    background: #F3EFE6;
-    border: 1px solid var(--border);
-    flex-shrink: 0;
-  }
-  .inventory-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .mini-btn {
-    min-height: 38px;
-    padding: 6px 12px;
-    font-size: 12px;
-  }
-</style>
-{% endblock %}
-
 {% block content %}
+<section class="admin-panel orders-panel" aria-label="Hosted payment link settings">
+  <div class="inventory-header">
+    <div>
+      <h2 class="section-heading">Hosted Payment Link (No API Keys Needed)</h2>
+      <p class="section-sub">
+        Paste your <strong>Flutterwave</strong>, <strong>Pesapal</strong>, or <strong>IremboPay</strong> payment link (starts with <code>https://</code>). Customers will tap <strong>Pay Now</strong> to open their checkout page and get the phone PIN prompt. Confirm the order below once you see the payment email/SMS.
+      </p>
+    </div>
+  </div>
+  <form method="POST" action="{{ url_for('admin.save_payment_link') }}" class="payment-link-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <div class="momo-proof-grid">
+      <div class="form-field">
+        <label for="payment_link_url">Payment Link URL (leave blank to clear)</label>
+        <input type="url" id="payment_link_url" name="payment_link_url" maxlength="300"
+               value="{{ payment_link_url }}"
+               placeholder="https://flutterwave.com/pay/your-auramart-link"
+               class="admin-input" />
+      </div>
+      <div class="payment-link-btn-wrap">
+        <button type="submit" class="btn btn-gold">Save Payment Link</button>
+      </div>
+    </div>
+    {% if payment_link_url %}
+      <p class="text-free payment-link-active">
+        Active: <a href="{{ payment_link_url }}" target="_blank" rel="noopener noreferrer" class="inline-link">Test Payment Link</a>
+      </p>
+    {% endif %}
+  </form>
+</section>
+
+<section class="admin-panel orders-panel" aria-label="Incoming customer orders">
+  <div class="inventory-header">
+    <div>
+      <h1 class="section-heading">Incoming Orders ({{ orders | length }})</h1>
+      <p class="section-sub">
+        {{ pending_orders_count }} active order{% if pending_orders_count != 1 %}s{% endif %} awaiting fulfillment{% if awaiting_payment_count > 0 %} &middot; <strong class="text-gold-strong">{{ awaiting_payment_count }} payment proof{% if awaiting_payment_count != 1 %}s{% endif %} to verify</strong>{% endif %}. Update status to keep the customer's tracking link live.
+      </p>
+    </div>
+  </div>
+
+  {% if orders %}
+    <div class="orders-list">
+      {% for order in orders %}
+        <article class="order-admin-card">
+          <div class="order-admin-top">
+            <div>
+              <div class="order-admin-code tabular-nums">
+                {{ order.order_code }}
+                <span class="order-status-badge status-{{ order.status | lower | replace(' ', '-') }}">{{ order.status }}</span>
+                <span class="order-status-badge pay-{{ order.payment_status | lower | replace(' ', '-') }}">{{ order.payment_status }}</span>
+              </div>
+              <div class="inventory-meta">
+                <strong>{{ order.customer_name }}</strong> &middot;
+                <a href="tel:{{ order.customer_phone }}" class="inline-link tabular-nums">{{ order.customer_phone }}</a>
+                &middot; {{ order.created_at }}
+              </div>
+            </div>
+            <div class="order-admin-total tabular-nums">{{ order.subtotal_label }}</div>
+          </div>
+
+          <div class="order-admin-meta">
+            <span><strong>Method:</strong> {{ order.delivery_method }}</span>
+            <span><strong>Area:</strong> {{ 'Store Pickup' if order.delivery_method == 'Store Pickup' else order.neighborhood }}</span>
+            <span><strong>Payment:</strong> {{ order.payment_method }}</span>
+            <span class="{% if order.has_free_delivery or order.delivery_method == 'Store Pickup' %}text-free{% else %}text-gold-strong{% endif %}">
+              {{ order.delivery_agreement }}
+            </span>
+          </div>
+
+          {% if order.payment_reference %}
+            <div class="order-admin-note tabular-nums">
+              <strong>MoMo Ref:</strong> {{ order.payment_reference }}
+              {% if order.payment_phone %} (Paid from {{ order.payment_phone }}){% endif %}
+            </div>
+          {% endif %}
+
+          {% if order.order_note %}
+            <div class="order-admin-note"><strong>Customer Note:</strong> {{ order.order_note }}</div>
+          {% endif %}
+
+          <ul class="order-admin-items">
+            {% for item in order.items %}
+              <li>
+                {{ item.qty }}x {{ item.name }}{% if item.size %} ({{ item.size }}){% endif %}
+                &mdash; <span class="tabular-nums">{{ item.line_total_label }}</span>
+                {% if item.free_delivery %}<span class="text-free">[Free Delivery]</span>{% endif %}
+              </li>
+            {% endfor %}
+          </ul>
+
+          <div class="order-admin-actions">
+            {% if order.payment_status != 'Paid' %}
+              <form method="POST" action="{{ url_for('admin.set_order_payment', order_id=order.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                <input type="hidden" name="payment_status" value="Paid" />
+                <button type="submit" class="btn btn-gold mini-btn">Confirm Payment Received</button>
+              </form>
+            {% endif %}
+
+            <form method="POST" action="{{ url_for('admin.set_order_status', order_id=order.id) }}" class="status-update-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <select name="status" aria-label="Order status for {{ order.order_code }}" class="admin-input status-select">
+                {% for st in order_statuses %}
+                  <option value="{{ st }}" {% if order.status == st %}selected{% endif %}>{{ st }}</option>
+                {% endfor %}
+              </select>
+              <button type="submit" class="btn btn-primary mini-btn">Update Status</button>
+            </form>
+
+            <a href="{{ order.customer_whatsapp_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp mini-btn">
+              WhatsApp Customer
+            </a>
+            <a href="tel:{{ order.customer_phone }}" class="btn btn-outline mini-btn">Call</a>
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="text-muted orders-empty">No orders yet. When a customer taps <strong>Place Order</strong>, it will appear right here immediately.</p>
+  {% endif %}
+</section>
+
 <div class="admin-layout">
   <section class="admin-panel">
-    <h1 style="font-size: 22px;">Add New Product</h1>
-    <p style="margin: 4px 0 0; font-size: 13px; color: var(--muted);">
+    <h2 class="section-heading">Add New Product</h2>
+    <p class="section-sub">
       Upload an item directly from your phone or computer.
     </p>
 
-    <form method="POST" action="{{ url_for('admin_add_product') }}" enctype="multipart/form-data" class="admin-form">
+    <form method="POST" action="{{ url_for('admin.add_product') }}" enctype="multipart/form-data" class="admin-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
 
-      <div class="admin-field">
+      <div class="form-field">
         <label for="name">Product Name</label>
-        <input type="text" id="name" name="name" required placeholder="e.g., Vanilla Oud Perfume (100ml)" class="admin-input" />
+        <input type="text" id="name" name="name" required maxlength="120" placeholder="e.g., Vanilla Oud Perfume (100ml)" class="admin-input" />
       </div>
 
-      <div class="admin-field">
+      <div class="form-field">
         <label for="category">Category</label>
         <select id="category" name="category" required class="admin-input">
           {% for cat in categories %}
@@ -134,89 +160,113 @@
         </select>
       </div>
 
-      <div class="admin-field">
-        <label for="price_rwf">Price (RWF)</label>
-        <input type="number" id="price_rwf" name="price_rwf" required min="100" step="100" placeholder="e.g., 15000" class="admin-input" />
+      <div class="form-field">
+        <label for="price_rwf">Price (RWF — leave 0 for Price TBA)</label>
+        <input type="number" id="price_rwf" name="price_rwf" min="0" max="100000000" step="100" value="0" placeholder="e.g., 15000 (or 0 for TBA)" class="admin-input" />
       </div>
 
-      <div class="admin-field">
+      <div class="form-field">
         <label for="description">Description / Scent Notes</label>
-        <textarea id="description" name="description" rows="2" placeholder="Scent profile, fabric details, or bottle volume..." class="admin-input" style="min-height: 72px;"></textarea>
+        <textarea id="description" name="description" rows="2" maxlength="500" placeholder="Scent profile, fabric details, or bottle volume..." class="admin-input admin-textarea"></textarea>
       </div>
 
-      <div class="admin-field">
-        <label for="sizes">Available Sizes (Optional, comma-separated)</label>
-        <input type="text" id="sizes" name="sizes" placeholder="e.g., M, L, XL" class="admin-input" />
+      <div class="form-field">
+        <label for="sizes">Available Options / Sizes (Optional, comma-separated)</label>
+        <input type="text" id="sizes" name="sizes" maxlength="240" placeholder="e.g., M, L, XL" class="admin-input" />
       </div>
 
-      <div class="admin-field">
-        <label for="image">Product Photo (PNG, JPG, WEBP)</label>
-        <input type="file" id="image" name="image" accept=".png,.jpg,.jpeg,.webp" class="admin-input" style="padding: 8px;" />
+      <div class="form-field">
+        <label for="image">Product Photo (PNG, JPG, WEBP — max 5 MB)</label>
+        <input type="file" id="image" name="image" accept=".png,.jpg,.jpeg,.webp" class="admin-input admin-file" />
       </div>
 
       <label class="checkbox-row">
-        <input type="checkbox" name="free_delivery" style="width: 18px; height: 18px;" />
+        <input type="checkbox" name="free_delivery" class="checkbox-input" />
         <span>Include Free Kigali Delivery for this item</span>
       </label>
 
-      <button type="submit" class="btn btn-gold" style="width: 100%;">
+      <button type="submit" class="btn btn-gold btn-full">
         Publish Product to Store
       </button>
     </form>
   </section>
 
   <section class="admin-panel">
-    <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px;">
-      <h2 style="font-size: 22px;">Inventory ({{ products | length }})</h2>
+    <div class="inventory-header">
+      <h2 class="section-heading">Inventory ({{ products | length }})</h2>
+      <div class="inventory-filters">
+        <input type="search" id="inventorySearch" placeholder="Filter inventory..." class="admin-input inventory-search" />
+        <button type="button" id="toggleTbaFilter" class="btn btn-outline mini-btn" data-active="false">
+          Price TBA Only ({{ tba_count }})
+        </button>
+      </div>
     </div>
 
-    <div class="inventory-list">
+    <div class="inventory-list" id="inventoryList">
       {% for p in products %}
-        <div class="inventory-card">
+        <div class="inventory-card"
+             data-name="{{ p.name | lower }}"
+             data-category="{{ p.category | lower }}"
+             data-tba="{{ '1' if p.price_rwf <= 0 else '0' }}">
           <div class="inventory-info">
             {% if p.image_filename %}
-              <img src="{{ url_for('static', filename='uploads/' + p.image_filename) }}" alt="{{ p.name }}" class="inventory-thumb" />
+              <img src="{{ url_for('static', filename='uploads/' + p.image_filename) }}" alt="{{ p.name }}" class="inventory-thumb" loading="lazy" />
             {% else %}
-              <div class="inventory-thumb" style="display:flex;align-items:center;justify-content:center;font-size:11px;color:#7D6A37;font-weight:600;">No Photo</div>
+              <div class="inventory-thumb inventory-thumb-empty">No Photo</div>
             {% endif %}
             <div>
-              <div style="font-weight: 700; font-size: 15px;">{{ p.name }}</div>
-              <div style="font-size: 13px; color: var(--muted);" class="tabular-nums">
-                {{ p.category }} &middot; {{ p.price_rwf | rwf }}
-                {% if p.size_list %} &middot; Sizes: {{ p.size_list | join(', ') }}{% endif %}
-              </div>
-              <div style="font-size: 12px; margin-top: 3px; font-weight: 600;">
-                {% if p.in_stock %}
-                  <span style="color: var(--free-text);">In Stock</span>
+              <div class="inventory-name">{{ p.name }}</div>
+              <div class="inventory-meta tabular-nums">
+                {{ p.category }} &middot;
+                {% if p.price_rwf <= 0 %}
+                  <span class="text-gold-strong">Price TBA</span>
                 {% else %}
-                  <span style="color: var(--danger);">Out of Stock</span>
+                  {{ p.price_rwf | rwf }}
+                {% endif %}
+                {% if p.size_list %} &middot; Options: {{ p.size_list | join(', ') }}{% endif %}
+              </div>
+              <div class="inventory-status">
+                {% if p.in_stock %}
+                  <span class="text-free">In Stock</span>
+                {% else %}
+                  <span class="text-danger">Out of Stock</span>
                 {% endif %}
                 &middot;
                 {% if p.free_delivery %}
-                  <span style="color: var(--free-text);">Free Delivery</span>
+                  <span class="text-free">Free Delivery</span>
                 {% else %}
-                  <span style="color: var(--muted);">Buyer Pays Transport</span>
+                  <span class="text-muted">Buyer Pays Transport</span>
                 {% endif %}
               </div>
             </div>
           </div>
 
           <div class="inventory-actions">
-            <form method="POST" action="{{ url_for('admin_toggle_stock', product_id=p.id) }}">
+            <form method="POST" action="{{ url_for('admin.update_price', product_id=p.id) }}" class="price-update-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <input type="number" name="price_rwf" min="0" max="100000000" step="100"
+                     value="{{ p.price_rwf if p.price_rwf > 0 else '' }}"
+                     placeholder="RWF"
+                     aria-label="Price in RWF for {{ p.name }}"
+                     class="admin-input tabular-nums price-inline-input" />
+              <button type="submit" class="btn btn-gold mini-btn">Set Price</button>
+            </form>
+
+            <form method="POST" action="{{ url_for('admin.toggle_stock', product_id=p.id) }}">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
               <button type="submit" class="btn btn-outline mini-btn">
                 {% if p.in_stock %}Mark Out of Stock{% else %}Mark In Stock{% endif %}
               </button>
             </form>
 
-            <form method="POST" action="{{ url_for('admin_toggle_delivery', product_id=p.id) }}">
+            <form method="POST" action="{{ url_for('admin.toggle_delivery', product_id=p.id) }}">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
               <button type="submit" class="btn btn-outline mini-btn">
                 {% if p.free_delivery %}Disable Free Delivery{% else %}Enable Free Delivery{% endif %}
               </button>
             </form>
 
-            <form method="POST" action="{{ url_for('admin_delete_product', product_id=p.id) }}"
+            <form method="POST" action="{{ url_for('admin.delete_product', product_id=p.id) }}"
                   class="delete-product-form" data-product-name="{{ p.name }}">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
               <button type="submit" class="btn btn-danger mini-btn">Delete</button>
@@ -224,7 +274,7 @@
           </div>
         </div>
       {% else %}
-        <p style="color: var(--muted);">No products in inventory yet.</p>
+        <p class="text-muted">No products in inventory yet.</p>
       {% endfor %}
     </div>
   </section>
@@ -232,14 +282,5 @@
 {% endblock %}
 
 {% block extra_scripts %}
-<script>
-  document.querySelectorAll(".delete-product-form").forEach(function (form) {
-    form.addEventListener("submit", function (e) {
-      var name = form.getAttribute("data-product-name") || "this product";
-      if (!window.confirm("Delete " + name + "?")) {
-        e.preventDefault();
-      }
-    });
-  });
-</script>
+<script src="{{ url_for('static', filename='admin.js') }}" defer></script>
 {% endblock %}

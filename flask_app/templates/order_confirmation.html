@@ -1,0 +1,343 @@
+{% extends "base.html" %}
+
+{% block title %}Order {{ order.order_code }} — {{ shop_name }}{% endblock %}
+
+{% block content %}
+<section class="order-page">
+  <div class="order-card">
+    <div class="order-top">
+      <div>
+        <div class="order-kicker">Order Confirmation &amp; Tracking</div>
+        <h1 class="order-title tabular-nums">{{ order.order_code }}</h1>
+        <p class="order-sub">
+          Thank you, <strong>{{ order.customer_name }}</strong>! Your order has been saved with {{ shop_name }}.
+        </p>
+      </div>
+    <div class="order-badges">
+      <div class="order-status-badge status-{{ order.status | lower | replace(' ', '-') }}">
+        {{ order.status }}
+      </div>
+      <div class="order-status-badge pay-{{ order.payment_status | lower | replace(' ', '-') }}">
+        Payment: {{ order.payment_status }}
+      </div>
+    </div>
+    </div>
+
+    {% if order.status == 'Cancelled' %}
+      <div class="order-cancelled-box">
+        This order was cancelled. If you still need these items, please contact us on WhatsApp or place a new order.
+      </div>
+    {% else %}
+      <ol class="order-tracker" aria-label="Order progress">
+        {% for step in progress_steps %}
+          {% set step_state = 'done' if loop.index0 < current_step_index else ('active' if loop.index0 == current_step_index else 'upcoming') %}
+          <li class="tracker-step {{ step_state }}">
+            <span class="tracker-dot" aria-hidden="true">{{ loop.index }}</span>
+            <span class="tracker-label">{{ 'Order Placed' if step == 'Pending' else step }}</span>
+          </li>
+        {% endfor %}
+      </ol>
+    {% endif %}
+
+    {% if order.payment_status == 'Paid' %}
+      <div class="momo-paid-box">
+        <strong>Payment Confirmed!</strong>
+        {% if order.payment_reference %}Reference: <span class="tabular-nums">{{ order.payment_reference }}</span> &middot; {% endif %}
+        Your order is confirmed for dispatch across Kigali.
+      </div>
+    {% elif can_pay_momo_now %}
+      {% if flutterwave_enabled %}
+        <section class="momo-card momo-push-card" aria-label="Instant Mobile Money Push Payment"
+                 {% if poll_status_url %}data-poll-status-url="{{ poll_status_url }}"{% endif %}>
+          <div class="momo-card-head">
+            <div>
+              <h2 class="momo-title">Instant Pay — MTN MoMo / Airtel Money</h2>
+              <p class="momo-sub">
+                Enter your Rwandan mobile money number and tap <strong>Send PIN Prompt</strong>. A secure payment prompt will pop up directly on your phone for this exact amount in RWF.
+              </p>
+            </div>
+            <div class="momo-amount tabular-nums">{{ order.subtotal_label }}</div>
+          </div>
+
+          {% if pending_auth_url %}
+            <div class="momo-auth-banner">
+              <a href="{{ pending_auth_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-gold">
+                Finish Payment Authorization
+              </a>
+            </div>
+          {% endif %}
+
+          {% if poll_status_url %}
+            <div class="momo-waiting-banner" id="momoPollBanner" role="status">
+              Waiting for PIN approval on <strong>{{ order.payment_phone or order.customer_phone }}</strong>&hellip; This page will update automatically as soon as your payment completes.
+            </div>
+          {% endif %}
+
+          <form method="POST" action="{{ url_for('storefront.initiate_momo_push', order_code=order.order_code) }}" class="momo-push-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <input type="hidden" name="t" value="{{ tracking_token }}" />
+            <div class="momo-proof-grid">
+              <div class="form-field">
+                <label for="push_payment_phone">MTN MoMo or Airtel Money Number</label>
+                <input type="tel" id="push_payment_phone" name="payment_phone" required maxlength="24"
+                       value="{{ order.payment_phone or order.customer_phone }}"
+                       placeholder="e.g., 0781 234 567" class="form-input" />
+              </div>
+              <div class="form-field">
+                <label for="push_customer_email">Email for Receipt (Optional)</label>
+                <input type="email" id="push_customer_email" name="customer_email" maxlength="120"
+                       placeholder="you@example.com" class="form-input" />
+              </div>
+            </div>
+            <div class="momo-action-row">
+              <button type="submit" class="btn btn-gold">
+                {% if poll_status_url %}Resend PIN Prompt ({{ order.subtotal_label }}){% else %}Send PIN Prompt ({{ order.subtotal_label }}){% endif %}
+              </button>
+              <a href="{{ whatsapp_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp">
+                Send Order on WhatsApp
+              </a>
+            </div>
+          </form>
+          <p class="momo-honest-note">
+            Processed in RWF through our licensed Rwanda payment gateway (MTN MoMo &amp; Airtel Money). Never share your PIN with anyone — only enter it inside your phone's official prompt.
+          </p>
+        </section>
+
+        {% if momo_ussd_code %}
+          <details class="momo-fallback-details">
+            <summary>Prefer to pay directly with *182# dial code instead?</summary>
+            <div class="momo-fallback-body">
+              <p class="momo-sub">
+                Dial the exact amount to <strong>{{ momo_phone }}</strong>{% if momo_merchant_code %} (Merchant Code <strong>{{ momo_merchant_code }}</strong>){% endif %} and enter your MoMo PIN.
+              </p>
+              <div class="momo-code-bar">
+                <code class="momo-ussd-text tabular-nums" id="momoUssdCode">{{ momo_ussd_code }}</code>
+                <button type="button" id="copyMomoBtn" class="btn btn-outline mini-btn">Copy Code</button>
+              </div>
+              <div class="momo-action-row">
+                <a href="{{ momo_tel_uri }}" class="btn btn-outline mini-btn">
+                  Dial {{ momo_ussd_code }}
+                </a>
+              </div>
+              <p class="momo-copy-feedback" id="copyMomoFeedback" role="status"></p>
+              <form method="POST" action="{{ url_for('storefront.submit_payment_proof', order_code=order.order_code) }}" class="momo-proof-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                <input type="hidden" name="t" value="{{ tracking_token }}" />
+                <div class="momo-proof-grid">
+                  <div class="form-field">
+                    <label for="payment_reference">After paying, enter your MoMo SMS Transaction ID / Ref</label>
+                    <input type="text" id="payment_reference" name="payment_reference" required maxlength="60"
+                           value="{{ order.payment_reference }}"
+                           placeholder="e.g., 1234567890" class="form-input" />
+                  </div>
+                  <div class="form-field">
+                    <label for="payment_phone">Number you paid from</label>
+                    <input type="tel" id="payment_phone" name="payment_phone" maxlength="24"
+                           value="{{ order.payment_phone or order.customer_phone }}"
+                           placeholder="e.g., 0788 123 456" class="form-input" />
+                  </div>
+                </div>
+                <button type="submit" class="btn btn-primary mini-btn">
+                  I Have Paid — Submit Reference
+                </button>
+              </form>
+            </div>
+          </details>
+        {% endif %}
+      {% elif payment_link_url %}
+        <section class="momo-card" aria-label="Pay Now via Hosted Checkout">
+          <div class="momo-card-head">
+            <div>
+              <h2 class="momo-title">Pay Now (MTN MoMo / Airtel Money / Card)</h2>
+              <p class="momo-sub">
+                Tap the button below to open our secure checkout page, enter <strong>{{ order.subtotal_label }}</strong> (with reference <strong>{{ order.order_code }}</strong>), and approve the payment prompt on your phone.
+              </p>
+            </div>
+            <div class="momo-amount tabular-nums">{{ order.subtotal_label }}</div>
+          </div>
+
+          <div class="momo-action-row">
+            <a href="{{ payment_link_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-gold">
+              Pay {{ order.subtotal_label }} Now
+            </a>
+            <a href="{{ whatsapp_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp">
+              {% if order.payment_status == 'Awaiting Verification' %}Send Payment Proof on WhatsApp{% else %}Send Order on WhatsApp{% endif %}
+            </a>
+          </div>
+
+          <form method="POST" action="{{ url_for('storefront.submit_payment_proof', order_code=order.order_code) }}" class="momo-proof-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <input type="hidden" name="t" value="{{ tracking_token }}" />
+            <div class="momo-proof-grid">
+              <div class="form-field">
+                <label for="payment_reference">After paying, enter your receipt / transaction reference</label>
+                <input type="text" id="payment_reference" name="payment_reference" required maxlength="60"
+                       value="{{ order.payment_reference }}"
+                       placeholder="e.g., Transaction ID or receipt code" class="form-input" />
+              </div>
+              <div class="form-field">
+                <label for="payment_phone">Number you paid from</label>
+                <input type="tel" id="payment_phone" name="payment_phone" maxlength="24"
+                       value="{{ order.payment_phone or order.customer_phone }}"
+                       placeholder="e.g., 0788 123 456" class="form-input" />
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary mini-btn">
+              {% if order.payment_status == 'Awaiting Verification' %}Update Payment Reference{% else %}I Have Paid — Submit Reference{% endif %}
+            </button>
+          </form>
+          <p class="momo-honest-note">
+            Once your payment email/SMS arrives, we confirm your order and dispatch right away.
+          </p>
+        </section>
+      {% elif momo_ussd_code or airtel_ussd_code %}
+        <section class="momo-card" aria-label="Pay via MTN MoMo or Airtel Money">
+          <div class="momo-card-head">
+            <div>
+              <h2 class="momo-title">Pay via MTN MoMo or Airtel Money</h2>
+              <p class="momo-sub">
+                Choose your network below to send <strong>{{ order.subtotal_label }}</strong> to AuraMart (<strong>{{ momo_phone }}</strong>{% if airtel_phone and airtel_phone != momo_phone %} / Airtel: <strong>{{ airtel_phone }}</strong>{% endif %}) and enter your PIN.
+              </p>
+            </div>
+            <div class="momo-amount tabular-nums">{{ order.subtotal_label }}</div>
+          </div>
+
+          <div class="momo-action-row">
+            {% if momo_tel_uri %}
+              <a href="{{ momo_tel_uri }}" class="btn btn-gold">
+                Pay {{ order.subtotal_label }} via MTN MoMo
+              </a>
+            {% endif %}
+            {% if airtel_tel_uri %}
+              <a href="{{ airtel_tel_uri }}" class="btn btn-airtel">
+                Pay via Airtel Money
+              </a>
+            {% endif %}
+            <a href="{{ whatsapp_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp">
+              {% if order.payment_status == 'Awaiting Verification' %}Send Payment Proof on WhatsApp{% else %}Send Order on WhatsApp{% endif %}
+            </a>
+          </div>
+
+          <form method="POST" action="{{ url_for('storefront.submit_payment_proof', order_code=order.order_code) }}" class="momo-proof-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <input type="hidden" name="t" value="{{ tracking_token }}" />
+            <div class="momo-proof-grid">
+              <div class="form-field">
+                <label for="payment_reference">After paying, enter your MoMo / Airtel SMS Transaction ID</label>
+                <input type="text" id="payment_reference" name="payment_reference" required maxlength="60"
+                       value="{{ order.payment_reference }}"
+                       placeholder="e.g., 1234567890" class="form-input" />
+              </div>
+              <div class="form-field">
+                <label for="payment_phone">Number you paid from</label>
+                <input type="tel" id="payment_phone" name="payment_phone" maxlength="24"
+                       value="{{ order.payment_phone or order.customer_phone }}"
+                       placeholder="e.g., 0788 123 456" class="form-input" />
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary mini-btn">
+              {% if order.payment_status == 'Awaiting Verification' %}Update Payment Reference{% else %}I Have Paid — Submit Reference{% endif %}
+            </button>
+          </form>
+          <p class="momo-honest-note">
+            Payments go straight to AuraMart (<strong>{{ momo_phone }}</strong>{% if airtel_phone and airtel_phone != momo_phone %} / <strong>{{ airtel_phone }}</strong>{% endif %}). We confirm the SMS and dispatch immediately.
+          </p>
+        </section>
+      {% endif %}
+    {% elif order.has_tba_items and order.status != 'Cancelled' %}
+      <div class="momo-tba-note">
+        This order includes <strong>Price TBA</strong> item(s). Please tap <strong>Send Order on WhatsApp</strong> below to confirm the final total before paying on MoMo (<strong>{{ momo_phone }}</strong>).
+      </div>
+    {% endif %}
+
+    <div class="order-actions-row">
+      <a href="{{ whatsapp_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp">
+        {% if order.payment_status == 'Awaiting Verification' %}Send Payment Proof on WhatsApp{% else %}Send Order on WhatsApp{% endif %}
+      </a>
+      <button type="button" id="copyOrderBtn" class="btn btn-outline">
+        Copy Order Message
+      </button>
+      <button type="button" id="refreshStatusBtn" class="btn btn-outline">
+        Refresh Status
+      </button>
+    </div>
+    <p class="order-copy-feedback" id="copyOrderFeedback" role="status"></p>
+
+    <div class="order-grid">
+      <div class="order-block">
+        <h2 class="order-section-title">Delivery &amp; Payment</h2>
+        <dl class="order-details-list">
+          <div>
+            <dt>Customer</dt>
+            <dd>{{ order.customer_name }}</dd>
+          </div>
+          <div>
+            <dt>Phone</dt>
+            <dd class="tabular-nums">{{ order.customer_phone }}</dd>
+          </div>
+          <div>
+            <dt>Method</dt>
+            <dd>{{ order.delivery_method }}</dd>
+          </div>
+          <div>
+            <dt>Location / Landmark</dt>
+            <dd>{{ 'Store Pickup' if order.delivery_method == 'Store Pickup' else order.neighborhood }}</dd>
+          </div>
+          <div>
+            <dt>Payment</dt>
+            <dd>{{ order.payment_method }}</dd>
+          </div>
+          <div>
+            <dt>Transport Rule</dt>
+            <dd class="{% if order.has_free_delivery or order.delivery_method == 'Store Pickup' %}text-free{% else %}text-gold-strong{% endif %}">
+              {{ order.delivery_agreement }}
+            </dd>
+          </div>
+          {% if order.order_note %}
+            <div>
+              <dt>Note</dt>
+              <dd>{{ order.order_note }}</dd>
+            </div>
+          {% endif %}
+        </dl>
+      </div>
+
+      <div class="order-block">
+        <h2 class="order-section-title">Order Summary</h2>
+        <ul class="order-items-list">
+          {% for item in order.items %}
+            <li class="order-item-row">
+              <div>
+                <div class="order-item-name">
+                  {{ item.qty }}x {{ item.name }}{% if item.size %} ({{ item.size }}){% endif %}
+                </div>
+                <div class="order-item-meta">
+                  {{ item.unit_price_label }}{% if item.free_delivery %} &middot; <span class="text-free">Free Delivery</span>{% endif %}
+                </div>
+              </div>
+              <div class="order-item-total tabular-nums">{{ item.line_total_label }}</div>
+            </li>
+          {% endfor %}
+        </ul>
+        <div class="order-total-row tabular-nums">
+          <span>Total Product Cost</span>
+          <span>{{ order.subtotal_label }}</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="order-message-box">
+      <label for="orderMessageText" class="order-message-label">Ready-to-send WhatsApp message</label>
+      <textarea id="orderMessageText" class="admin-input order-message-textarea" readonly rows="7">{{ whatsapp_message }}</textarea>
+    </div>
+
+    <div class="order-footer-actions">
+      <a href="{{ url_for('storefront.index') }}" class="btn btn-outline">Continue Shopping</a>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='order.js') }}" defer></script>
+{% endblock %}

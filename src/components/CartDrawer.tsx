@@ -1,99 +1,137 @@
-import { useState, type FormEvent } from 'react';
-import { Check, Copy, Minus, Plus, ShoppingBag, Trash2, X } from 'lucide-react';
-import { formatRwf, SHOP_WHATSAPP } from '../data/seedProducts';
-import { CartItem, DeliveryMethod } from '../types';
+import { useState } from 'react';
+import {
+  Check,
+  Copy,
+  Minus,
+  Phone,
+  Plus,
+  ShoppingBag,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { SHOP_WHATSAPP } from '../data/seedProducts';
+import { CartItem, DeliveryMethod, PaymentChannel } from '../types';
+import {
+  buildAirtelUssdCode,
+  buildMomoUssdCode,
+  buildQuickWhatsappOrder,
+  buildTelUri,
+  formatCartTotal,
+  formatRwf,
+  getCartPricedSum,
+  hasFreeDeliveryUpgrade,
+  hasTbaItems,
+  toLocalRwandaPhone,
+} from '../utils/commerce';
+import { TRANSLATIONS, type Lang } from '../utils/i18n';
 
 interface CartDrawerProps {
   isOpen: boolean;
   items: CartItem[];
+  lang: Lang;
+  isSignedIn: boolean;
+  defaultArea: string;
   onClose: () => void;
   onUpdateQty: (key: string, delta: number) => void;
   onRemoveItem: (key: string) => void;
   onClearCart: () => void;
+  onAreaChange?: (area: string) => void;
+  onSignIn?: () => void;
+  onRecordOrder?: (params: {
+    deliveryMethod: DeliveryMethod;
+    neighborhood: string;
+    paymentChannel: PaymentChannel;
+    paymentStatus: 'Unpaid' | 'Awaiting Verification';
+  }) => void;
 }
 
 const KIGALI_AREAS = ['Kimironko', 'Remera', 'Nyamirambo', 'Kicukiro', 'Kibagabaga', 'Nyarugenge'];
+const MOMO_PHONE = toLocalRwandaPhone(SHOP_WHATSAPP);
+
+function getSafePaymentLink(): string {
+  const raw = String(import.meta.env.VITE_PAYMENT_LINK_URL ?? '').trim();
+  if (!raw) return '';
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === 'https:' ? parsed.toString() : '';
+  } catch {
+    return '';
+  }
+}
+
+const HOSTED_PAYMENT_LINK = getSafePaymentLink();
 
 export function CartDrawer({
   isOpen,
   items,
+  lang,
+  isSignedIn,
+  defaultArea,
   onClose,
   onUpdateQty,
   onRemoveItem,
   onClearCart,
+  onAreaChange,
+  onSignIn,
+  onRecordOrder,
 }: CartDrawerProps) {
-  const [customerName, setCustomerName] = useState('');
+  const t = TRANSLATIONS[lang];
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>('Delivery');
-  const [neighborhood, setNeighborhood] = useState('');
-  const [formError, setFormError] = useState('');
-  const [lastReceipt, setLastReceipt] = useState<{ message: string; url: string } | null>(null);
+  const [neighborhood, setNeighborhood] = useState(defaultArea);
   const [copied, setCopied] = useState(false);
 
   if (!isOpen) return null;
 
-  const subtotalRwf = items.reduce((sum, item) => sum + item.priceRwf * item.qty, 0);
-  const hasFreeDelivery = items.some((item) => item.freeDelivery);
+  const activeNeighborhood = deliveryMethod === 'Delivery' ? (neighborhood || defaultArea) : '';
+  const cartTotalLabel = formatCartTotal(items);
+  const amountRwf = getCartPricedSum(items);
+  const hasTba = hasTbaItems(items);
+  const hasFreeDelivery = hasFreeDeliveryUpgrade(items);
 
-  const deliveryAgreement =
+  const quickOrder = buildQuickWhatsappOrder({
+    items,
+    deliveryMethod,
+    neighborhood: activeNeighborhood,
+    shopWhatsapp: SHOP_WHATSAPP,
+    lang,
+  });
+
+  const canPayNow = amountRwf > 0 && !hasTba;
+  const momoTelUri = canPayNow ? buildTelUri(buildMomoUssdCode(amountRwf, MOMO_PHONE)) : '';
+  const airtelTelUri = canPayNow ? buildTelUri(buildAirtelUssdCode(MOMO_PHONE)) : '';
+
+  const deliveryBannerText =
     deliveryMethod === 'Store Pickup'
-      ? 'Store Pickup (Free — Pickup at AuraMart Kigali)'
+      ? t.pickupBanner
       : hasFreeDelivery
-        ? 'FREE Delivery across Kigali (Qualified item in cart)'
-        : 'Delivery Available — Buyer pays rider transport fee upon arrival';
+      ? t.freeDeliveryBanner
+      : t.paidDeliveryBanner;
 
-  const handleCheckout = (e: FormEvent) => {
-    e.preventDefault();
-    setFormError('');
-
-    const trimmedName = customerName.trim();
-    const trimmedArea = neighborhood.trim();
-
-    if (!trimmedName) {
-      setFormError('Please enter your name before placing the order.');
-      return;
-    }
-
-    if (deliveryMethod === 'Delivery' && !trimmedArea) {
-      setFormError('Please enter your Kigali neighborhood or landmark.');
-      return;
-    }
-
-    const itemLines = items.map((item, idx) => {
-      const sizeStr = item.size ? ` (Size: ${item.size})` : '';
-      const freeTag = item.freeDelivery ? ' [Free Delivery]' : '';
-      return `${idx + 1}. ${item.qty}x ${item.name}${sizeStr} — ${formatRwf(
-        item.priceRwf * item.qty
-      )}${freeTag}`;
-    });
-
-    const lines = [
-      'Hello AuraMart! I would like to place an order:',
-      '',
-      '*Order Items:*',
-      ...itemLines,
-      '',
-      `*Total Product Cost:* ${formatRwf(subtotalRwf)}`,
-      `*Delivery & Transport Agreement:* ${deliveryAgreement}`,
-      `*Customer Name:* ${trimmedName}`,
-      `*Delivery Method:* ${deliveryMethod}`,
-      `*Location / Landmark:* ${deliveryMethod === 'Store Pickup' ? 'Store Pickup' : trimmedArea}`,
-    ];
-
-    const message = lines.join('\n');
-    const url = `https://wa.me/${SHOP_WHATSAPP}?text=${encodeURIComponent(message)}`;
-    setLastReceipt({ message, url });
-    onClearCart();
-  };
-
-  const handleCopyReceipt = async () => {
-    if (!lastReceipt) return;
+  const handleCopy = async () => {
+    if (!quickOrder.message) return;
     try {
-      await navigator.clipboard.writeText(lastReceipt.message);
+      await navigator.clipboard.writeText(quickOrder.message);
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      window.setTimeout(() => setCopied(false), 2000);
     } catch {
       setCopied(false);
     }
+  };
+
+  const handleAreaSelect = (area: string) => {
+    const next = activeNeighborhood === area ? '' : area;
+    setNeighborhood(next);
+    onAreaChange?.(next);
+  };
+
+  const recordClick = (channel: PaymentChannel, status: 'Unpaid' | 'Awaiting Verification') => {
+    if (!isSignedIn || !onRecordOrder) return;
+    onRecordOrder({
+      deliveryMethod,
+      neighborhood: activeNeighborhood,
+      paymentChannel: channel,
+      paymentStatus: status,
+    });
   };
 
   return (
@@ -105,20 +143,20 @@ export function CartDrawer({
       />
 
       <aside
-        className="relative z-10 w-full max-w-md bg-white h-full flex flex-col shadow-2xl"
-        aria-label="Shopping Bag and WhatsApp Checkout"
+        className="relative z-10 w-full max-w-[440px] bg-[var(--am-surface)] h-full flex flex-col shadow-2xl"
+        aria-label={t.bagTitle}
       >
-        <div className="px-5 py-4 border-b border-[#EAE0D2] flex items-center justify-between bg-[#FAF6F0]">
+        <div className="px-5 py-4 border-b border-[var(--am-border)] flex items-center justify-between bg-[var(--am-bg)]">
           <div className="flex items-center gap-2.5">
-            <ShoppingBag className="w-5 h-5 text-[#4A1942]" />
-            <h2 className="font-display text-xl font-semibold text-[#1E1420]">
-              Your AuraMart Bag
+            <ShoppingBag className="w-5 h-5 text-[var(--am-plum)]" />
+            <h2 className="font-display text-xl font-semibold text-[var(--am-ink)]">
+              {t.bagTitle}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="min-w-[40px] min-h-[40px] px-2.5 rounded-lg border border-[#EAE0D2] bg-white text-[#1E1420] hover:bg-[#F5EFE6] flex items-center justify-center cursor-pointer"
+            className="min-w-[40px] min-h-[40px] px-2.5 rounded-lg border border-[var(--am-border)] bg-white text-[var(--am-ink)] hover:bg-[#F5EFE6] flex items-center justify-center cursor-pointer"
             aria-label="Close bag"
           >
             <X className="w-4 h-4" />
@@ -126,186 +164,216 @@ export function CartDrawer({
         </div>
 
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3">
-          {lastReceipt && items.length === 0 ? (
-            <div className="p-4 rounded-xl border border-[#BBF7D0] bg-[#ECFDF5] space-y-3">
-              <div className="text-sm font-semibold text-[#15803D]">
-                WhatsApp Order Receipt Ready (+{SHOP_WHATSAPP})
-              </div>
-              <pre className="whitespace-pre-wrap text-xs bg-white border border-[#EAE0D2] rounded-lg p-3 text-[#1E1420] font-sans leading-relaxed">
-                {lastReceipt.message}
-              </pre>
-              <div className="flex flex-col gap-2">
-                <a
-                  href={lastReceipt.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#25D366] hover:bg-[#1DA851] text-[#072B15] hover:text-white font-bold text-sm flex items-center justify-center transition-colors"
-                >
-                  Open WhatsApp Order Link
-                </a>
-                <button
-                  type="button"
-                  onClick={handleCopyReceipt}
-                  className="w-full min-h-[40px] px-4 py-2 rounded-xl border border-[#EAE0D2] bg-white text-xs font-semibold text-[#1E1420] flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  {copied ? <Check className="w-3.5 h-3.5 text-[#15803D]" /> : <Copy className="w-3.5 h-3.5" />}
-                  {copied ? 'Receipt Copied' : 'Copy Order Receipt'}
-                </button>
-              </div>
-            </div>
-          ) : items.length === 0 ? (
-            <div className="py-16 text-center text-sm text-[#6B5A68]">
-              Your shopping bag is currently empty. Add perfumes, mists, or essentials to begin.
+          {items.length === 0 ? (
+            <div className="py-16 text-center text-sm text-[var(--am-muted)]">
+              {t.bagEmpty}
             </div>
           ) : (
-            items.map((item) => (
-              <div
-                key={item.key}
-                className="border border-[#EAE0D2] rounded-xl p-3 flex flex-col gap-2.5 bg-white"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <div className="text-sm font-semibold text-[#1E1420]">{item.name}</div>
-                    <div className="text-xs text-[#6B5A68] mt-0.5">
-                      {formatRwf(item.priceRwf)}
-                      {item.size ? ` · Size: ${item.size}` : ''}
-                      {item.freeDelivery ? ' · Free Delivery' : ''}
+            items.map((item) => {
+              const unitText = item.priceRwf > 0 ? formatRwf(item.priceRwf) : t.priceTbaShort;
+              const lineText = item.priceRwf > 0 ? formatRwf(item.priceRwf * item.qty) : t.priceTbaShort;
+              return (
+                <div
+                  key={item.key}
+                  className="border border-[var(--am-border)] rounded-xl p-3 flex flex-col gap-2.5 bg-white"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <div className="text-sm font-semibold text-[var(--am-ink)]">{item.name}</div>
+                      <div className="text-xs text-[var(--am-muted)] mt-0.5">
+                        {unitText}
+                        {item.size ? ` · ${t.optionPrefix}: ${item.size}` : ''}
+                        {item.freeDelivery ? ` · ${t.freeDeliveryTag}` : ''}
+                      </div>
+                    </div>
+                    <div className="text-sm font-bold text-[var(--am-ink)] tabular-nums whitespace-nowrap">
+                      {lineText}
                     </div>
                   </div>
-                  <div className="text-sm font-bold text-[#1E1420] tabular-nums whitespace-nowrap">
-                    {formatRwf(item.priceRwf * item.qty)}
-                  </div>
-                </div>
 
-                <div className="flex items-center justify-between">
-                  <div className="inline-flex items-center border border-[#EAE0D2] rounded-lg overflow-hidden">
+                  <div className="flex items-center justify-between">
+                    <div className="inline-flex items-center border border-[var(--am-border)] rounded-lg overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={() => onUpdateQty(item.key, -1)}
+                        className="w-10 h-10 bg-[var(--am-bg)] hover:bg-[#EFE6DA] flex items-center justify-center cursor-pointer"
+                        aria-label={`Decrease quantity of ${item.name}`}
+                      >
+                        <Minus className="w-3.5 h-3.5" />
+                      </button>
+                      <span className="w-9 text-center text-xs font-semibold tabular-nums">
+                        {item.qty}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onUpdateQty(item.key, 1)}
+                        className="w-10 h-10 bg-[var(--am-bg)] hover:bg-[#EFE6DA] flex items-center justify-center cursor-pointer"
+                        aria-label={`Increase quantity of ${item.name}`}
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
                     <button
                       type="button"
-                      onClick={() => onUpdateQty(item.key, -1)}
-                      className="w-9 h-9 bg-[#FAF6F0] hover:bg-[#EFE6DA] flex items-center justify-center cursor-pointer"
-                      aria-label={`Decrease quantity of ${item.name}`}
+                      onClick={() => onRemoveItem(item.key)}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--am-danger)] hover:underline cursor-pointer py-1.5 px-2 min-h-[36px]"
                     >
-                      <Minus className="w-3.5 h-3.5" />
-                    </button>
-                    <span className="w-9 text-center text-xs font-semibold tabular-nums">
-                      {item.qty}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onUpdateQty(item.key, 1)}
-                      className="w-9 h-9 bg-[#FAF6F0] hover:bg-[#EFE6DA] flex items-center justify-center cursor-pointer"
-                      aria-label={`Increase quantity of ${item.name}`}
-                    >
-                      <Plus className="w-3.5 h-3.5" />
+                      <Trash2 className="w-3.5 h-3.5" />
+                      {t.removeItem}
                     </button>
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={() => onRemoveItem(item.key)}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#B91C1C] hover:underline cursor-pointer py-1 px-2"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    Remove
-                  </button>
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
 
         {items.length > 0 && (
-          <div className="border-t border-[#EAE0D2] bg-[#FAF6F0] px-5 py-4">
-            <form onSubmit={handleCheckout} className="space-y-3">
-              <div
-                className={`p-3 rounded-xl text-xs font-semibold border ${
-                  hasFreeDelivery
-                    ? 'bg-[#ECFDF5] text-[#15803D] border-[#BBF7D0]'
-                    : 'bg-[#FEF7E5] text-[#6E4D08] border-[#F0DCAA]'
+          <div className="border-t border-[var(--am-border)] bg-[var(--am-bg)] px-5 py-4 space-y-3">
+            <div
+              className={`px-3 py-2.5 rounded-[10px] text-xs font-semibold border ${
+                deliveryMethod === 'Store Pickup' || hasFreeDelivery
+                  ? 'bg-[var(--am-free-soft)] text-[var(--am-free)] border-[var(--am-free-border)]'
+                  : 'bg-[var(--am-gold-soft)] text-[var(--am-gold-ink)] border-[var(--am-gold-border)]'
+              }`}
+            >
+              {deliveryBannerText}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setDeliveryMethod('Delivery')}
+                className={`min-h-[40px] px-3 py-2 rounded-[10px] text-xs font-bold border transition-colors cursor-pointer ${
+                  deliveryMethod === 'Delivery'
+                    ? 'bg-[var(--am-plum)] border-[var(--am-plum)] text-white'
+                    : 'bg-white border-[var(--am-border)] text-[var(--am-ink)] hover:border-[var(--am-plum)]'
                 }`}
               >
-                {hasFreeDelivery
-                  ? 'FREE Delivery (Qualified item in cart)'
-                  : 'Delivery Available — Buyer pays rider transport fee upon arrival'}
-              </div>
+                {t.deliveryOption}
+              </button>
+              <button
+                type="button"
+                onClick={() => setDeliveryMethod('Store Pickup')}
+                className={`min-h-[40px] px-3 py-2 rounded-[10px] text-xs font-bold border transition-colors cursor-pointer ${
+                  deliveryMethod === 'Store Pickup'
+                    ? 'bg-[var(--am-plum)] border-[var(--am-plum)] text-white'
+                    : 'bg-white border-[var(--am-border)] text-[var(--am-ink)] hover:border-[var(--am-plum)]'
+                }`}
+              >
+                {t.pickupOption}
+              </button>
+            </div>
 
-              <div className="flex items-center justify-between text-base font-bold text-[#1E1420] tabular-nums">
-                <span>Total Product Cost</span>
-                <span>{formatRwf(subtotalRwf)}</span>
-              </div>
-
+            {deliveryMethod === 'Delivery' && (
               <div>
-                <label htmlFor="checkout-name" className="block text-xs font-semibold mb-1">
-                  Customer Name
-                </label>
-                <input
-                  id="checkout-name"
-                  type="text"
-                  required
-                  value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
-                  placeholder="e.g., Jean Paul Mugisha"
-                  className="w-full min-h-[42px] px-3 py-2 rounded-lg border border-[#EAE0D2] bg-white text-sm"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="checkout-method" className="block text-xs font-semibold mb-1">
-                  Delivery Method
-                </label>
-                <select
-                  id="checkout-method"
-                  value={deliveryMethod}
-                  onChange={(e) => setDeliveryMethod(e.target.value as DeliveryMethod)}
-                  className="w-full min-h-[42px] px-3 py-2 rounded-lg border border-[#EAE0D2] bg-white text-sm"
-                >
-                  <option value="Delivery">Delivery to my location</option>
-                  <option value="Store Pickup">Store Pickup (Free)</option>
-                </select>
-              </div>
-
-              {deliveryMethod === 'Delivery' && (
-                <div>
-                  <label htmlFor="checkout-area" className="block text-xs font-semibold mb-1">
-                    Neighborhood / Landmark
-                  </label>
-                  <input
-                    id="checkout-area"
-                    type="text"
-                    required
-                    value={neighborhood}
-                    onChange={(e) => setNeighborhood(e.target.value)}
-                    placeholder="e.g., Kimironko, Remera, Nyamirambo, Kicukiro"
-                    className="w-full min-h-[42px] px-3 py-2 rounded-lg border border-[#EAE0D2] bg-white text-sm"
-                  />
-                  <div className="flex flex-wrap gap-1.5 mt-1.5">
-                    {KIGALI_AREAS.map((area) => (
+                <div className="text-xs font-semibold text-[var(--am-muted)] mb-1.5">
+                  {t.whereInKigali}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {KIGALI_AREAS.map((area) => {
+                    const selected = activeNeighborhood === area;
+                    return (
                       <button
                         key={area}
                         type="button"
-                        onClick={() => setNeighborhood(area)}
-                        className="px-2 py-1 rounded-md text-[11px] font-medium bg-white border border-[#EAE0D2] text-[#5E525C] hover:text-[#4A1942] hover:border-[#4A1942] cursor-pointer"
+                        onClick={() => handleAreaSelect(area)}
+                        className={`min-h-[32px] px-2.5 py-1 rounded-md text-xs font-semibold border transition-colors cursor-pointer ${
+                          selected
+                            ? 'bg-[var(--am-plum)] border-[var(--am-plum)] text-white'
+                            : 'bg-white border-[var(--am-border)] text-[var(--am-muted)] hover:text-[var(--am-plum)] hover:border-[var(--am-plum)]'
+                        }`}
                       >
                         {area}
                       </button>
-                    ))}
-                  </div>
+                    );
+                  })}
                 </div>
+              </div>
+            )}
+
+            <div className="flex items-center justify-between gap-2 pt-1 text-base font-bold text-[var(--am-ink)] tabular-nums">
+              <span>{t.totalLabel}</span>
+              <span className="text-right text-[var(--am-plum)]">{cartTotalLabel}</span>
+            </div>
+
+            {hasTba && (
+              <p className="text-xs font-medium text-[var(--am-gold-ink)] bg-[var(--am-gold-soft)] border border-[var(--am-gold-border)] rounded-[10px] px-3 py-2">
+                {t.tbaConfirmNote}
+              </p>
+            )}
+
+            <div className="space-y-2">
+              {canPayNow && HOSTED_PAYMENT_LINK && (
+                <a
+                  href={HOSTED_PAYMENT_LINK}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => recordClick('Hosted Link', 'Awaiting Verification')}
+                  className="w-full min-h-[46px] px-4 py-3 rounded-[10px] bg-[var(--am-gold)] hover:bg-[var(--am-gold-hover)] text-[var(--am-ink)] font-bold text-sm flex items-center justify-center gap-2 transition-colors"
+                >
+                  {t.payHostedNow(cartTotalLabel)}
+                </a>
               )}
 
-              {formError && (
-                <p className="text-xs font-medium text-[#B91C1C]" role="alert">
-                  {formError}
-                </p>
+              {canPayNow && !HOSTED_PAYMENT_LINK && (
+                <>
+                  {momoTelUri && (
+                    <a
+                      href={momoTelUri}
+                      onClick={() => recordClick('MTN MoMo', 'Awaiting Verification')}
+                      className="w-full min-h-[46px] px-4 py-3 rounded-[10px] bg-[var(--am-gold)] hover:bg-[var(--am-gold-hover)] text-[var(--am-ink)] font-bold text-sm flex items-center justify-center gap-2 transition-colors"
+                    >
+                      <Phone className="w-4 h-4" />
+                      {t.payMomoNow(cartTotalLabel)}
+                    </a>
+                  )}
+                  {airtelTelUri && (
+                    <a
+                      href={airtelTelUri}
+                      onClick={() => recordClick('Airtel Money', 'Awaiting Verification')}
+                      className="w-full min-h-[46px] px-4 py-3 rounded-[10px] bg-[#D92B3A] hover:bg-[#B81F2D] text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors"
+                    >
+                      <Phone className="w-4 h-4" />
+                      {t.payAirtelNow}
+                    </a>
+                  )}
+                </>
               )}
 
-              <button
-                type="submit"
-                className="w-full min-h-[46px] px-4 py-3 rounded-xl bg-[#25D366] hover:bg-[#1DA851] text-[#072B15] hover:text-white font-bold text-sm transition-colors cursor-pointer"
+              <a
+                href={quickOrder.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => recordClick('WhatsApp', 'Unpaid')}
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-[10px] bg-[var(--am-whatsapp)] hover:bg-[var(--am-whatsapp-hover)] text-[#072B15] hover:text-white font-bold text-sm flex items-center justify-center transition-colors"
               >
-                Order via WhatsApp
-              </button>
-            </form>
+                {t.orderOnWhatsapp}
+              </a>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={handleCopy}
+                  className="min-h-[38px] px-3 py-1.5 rounded-[10px] border border-[var(--am-border)] bg-white text-xs font-semibold text-[var(--am-ink)] flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  {copied ? <Check className="w-3.5 h-3.5 text-[var(--am-free)]" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copied ? t.copied : t.copyOrder}
+                </button>
+                <button
+                  type="button"
+                  onClick={onClearCart}
+                  className="min-h-[38px] px-3 py-1.5 rounded-[10px] border border-[var(--am-border)] bg-white text-xs font-semibold text-[var(--am-muted)] hover:text-[var(--am-danger)] cursor-pointer"
+                >
+                  {t.clearBag}
+                </button>
+              </div>
+            </div>
+
+            <p className="text-[11px] text-center text-[var(--am-muted)] leading-snug">
+              {t.paymentHint(MOMO_PHONE)}
+            </p>
           </div>
         )}
       </aside>
