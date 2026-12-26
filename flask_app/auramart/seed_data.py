@@ -5,7 +5,7 @@ SEED_PRODUCTS = [
     (
         "Kiss Me Eau de Parfum (100ml)",
         "Perfumes",
-        1000,
+        12000,
         "Signature glossy golden-yellow bottle with sweet floral, fruity nectar, and warm vanilla musk notes.",
         "",
         "kiss_me.jpg",

@@ -85,7 +85,7 @@ class FlaskRouteTests(unittest.TestCase):
         self.assertEqual(add_free.status_code, 200)
         data = add_free.get_json()
         self.assertTrue(data["has_free_delivery"])
-        self.assertEqual(data["subtotal_rwf"], 25000)
+        self.assertEqual(data["subtotal_rwf"], 22000)
 
         # Checkout saves order locally, clears cart, and opens tracking page with MoMo dial + wa.me link
         checkout = self.client.post(
@@ -108,7 +108,7 @@ class FlaskRouteTests(unittest.TestCase):
 
         order_page = self.client.get(order_location)
         self.assertEqual(order_page.status_code, 200)
-        self.assertIn(b"tel:*182*1*1*0781555266*25000%23", order_page.data)
+        self.assertIn(b"tel:*182*1*1*0781555266*22000%23", order_page.data)
         self.assertIn(b"https://wa.me/250781555266?text=", order_page.data)
         self.assertIn(b"Send Order on WhatsApp", order_page.data)
         self.assertIn(b"Order Placed", order_page.data)
