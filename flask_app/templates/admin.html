@@ -95,7 +95,7 @@
           {% endif %}
 
           <ul class="order-admin-items">
-            {% for item in order.items %}
+            {% for item in order["items"] %}
               <li>
                 {{ item.qty }}x {{ item.name }}{% if item.size %} ({{ item.size }}){% endif %}
                 &mdash; <span class="tabular-nums">{{ item.line_total_label }}</span>
