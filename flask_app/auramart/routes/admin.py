@@ -1,5 +1,7 @@
 """Owner authentication and inventory management routes."""
 
+import os
+
 from flask import (
     Blueprint,
     current_app,
@@ -52,6 +54,11 @@ MAX_DESC_LEN = 500
 MAX_SIZES_LEN = 240
 
 
+@bp.context_processor
+def login_fields():
+    return {"ask_email": bool(os.environ.get("ADMIN_EMAIL", "").strip())}
+
+
 @bp.route("/login", methods=["GET", "POST"])
 def login():
     if session.get("is_admin"):
@@ -96,7 +103,9 @@ def login():
             return redirect(url_for("admin.dashboard"))
 
         password = request.form.get("password", "")
-        if check_admin_password(password, db):
+        expected = os.environ.get("ADMIN_EMAIL", "").strip().lower()
+        email_ok = not expected or request.form.get("email", "").strip().lower() == expected
+        if check_admin_password(password, db) and email_ok:
             if otp.enabled():
                 session.clear()
                 error = otp.issue(db, current_app.config["SECRET_KEY"])
@@ -111,7 +120,7 @@ def login():
             return redirect(url_for("admin.dashboard"))
 
         record_failed_login(client_ip)
-        flash("Incorrect password. Please try again.", "error")
+        flash("Incorrect sign-in details. Please try again.", "error")
         return render_template("login.html", setup_required=False), 401
 
     return render_template("login.html", setup_required=setup_required)

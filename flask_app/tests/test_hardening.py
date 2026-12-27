@@ -29,7 +29,10 @@ class HardeningTests(unittest.TestCase):
     def test_password_alone_is_not_enough_and_code_is_single_use(self):
         codes = []
         with mock.patch.dict(os.environ, ENV), mock.patch.object(otp, "send_email", codes.append):
-            self.post("/login", password="correct-horse")
+            self.post("/login", email="wrong@example.com", password="correct-horse")
+            self.assertEqual(codes, [])
+            self.assertIn(b'name="email"', self.client.get("/login").data)
+            self.post("/login", email="a@example.com", password="correct-horse")
             self.assertEqual(self.client.get("/admin").status_code, 302)
             wrong = "000000" if codes[0] != "000000" else "111111"
             self.post("/login/verify", code=wrong)
