@@ -1,5 +1,7 @@
 """Public storefront, shopping bag, and WhatsApp checkout routes."""
 
+import time
+
 from flask import (
     Blueprint,
     current_app,
@@ -51,7 +53,7 @@ from ..payments import (
     verify_flutterwave_transaction,
     verify_flutterwave_webhook_signature,
 )
-from ..security import verify_csrf
+from ..security import get_client_ip, verify_csrf
 
 bp = Blueprint("storefront", __name__)
 
@@ -226,6 +228,14 @@ def checkout():
     if error_msg:
         flash(error_msg, "error")
         return redirect(url_for("storefront.index"))
+
+    now = time.time()
+    log = current_app.extensions.setdefault("order_log", {})
+    ip = get_client_ip()
+    recent = [x for x in log.get(ip, []) if now - x < 600]
+    if len(recent) >= 5:
+        return "Too many orders. Please wait 10 minutes.", 429, {"Retry-After": "600"}
+    log[ip] = recent + [now]
 
     delivery_agreement = build_delivery_agreement(
         cleaned["delivery_method"],

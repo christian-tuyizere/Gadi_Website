@@ -110,20 +110,18 @@ def init_db(database_path, seed_products=SEED_PRODUCTS):
             if col_name not in existing_order_cols:
                 conn.execute(f"ALTER TABLE orders ADD COLUMN {col_name} {col_def}")
         conn.commit()
-        existing_names = {
-            row["name"] for row in conn.execute("SELECT name FROM products").fetchall()
-        }
-        missing_seeds = [item for item in seed_products if item[0] not in existing_names]
-        if missing_seeds:
+        # Seed an empty catalog only, so deleted or renamed products stay that way.
+        conn.execute("BEGIN IMMEDIATE")
+        if not conn.execute("SELECT 1 FROM products LIMIT 1").fetchone():
             conn.executemany(
                 """
                 INSERT INTO products
                     (name, category, price_rwf, description, sizes, image_filename, free_delivery, in_stock)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                missing_seeds,
+                seed_products,
             )
-            conn.commit()
+        conn.commit()
     finally:
         conn.close()
 

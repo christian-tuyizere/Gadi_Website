@@ -50,9 +50,12 @@ def record_failed_login(client_ip):
 
 
 def get_client_ip():
-    """Return client IP (respecting standard single-hop proxy header safely)."""
-    forwarded = request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
-    return forwarded or request.remote_addr or "unknown"
+    """Client IP. X-Forwarded-For can be forged, so it is not used."""
+    if os.environ.get("RENDER"):
+        cf_ip = request.headers.get("CF-Connecting-IP", "").strip()
+        if cf_ip:
+            return cf_ip
+    return request.remote_addr or "unknown"
 
 
 def get_csrf_token():
@@ -109,6 +112,7 @@ def rotate_admin_session():
     session.clear()
     session.permanent = True
     session["is_admin"] = True
+    session["auth_at"] = session["seen"] = time.time()
     session["csrf_token"] = secrets.token_urlsafe(32)
     session.modified = True
 
@@ -118,9 +122,15 @@ def login_required(view):
 
     @wraps(view)
     def wrapped(*args, **kwargs):
+        now = time.time()
+        if session.get("is_admin") and (
+            now - session.get("seen", now) > 1800 or now - session.get("auth_at", now) > 28800
+        ):
+            session.clear()
         if not session.get("is_admin"):
             flash("Please sign in to access the owner dashboard.", "error")
             return redirect(url_for("admin.login"))
+        session["seen"] = now
         return view(*args, **kwargs)
 
     return wrapped

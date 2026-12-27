@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Check your email — {{ shop_name }}{% endblock %}
+{% block content %}
+<section class="login-card">
+  <h1 class="login-title">Check your email</h1>
+  <p class="login-sub">Enter the 6-digit code. It expires in 5 minutes.</p>
+  <form method="POST" action="{{ url_for('admin.verify_code') }}" class="admin-form login-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <div class="form-field">
+      <label for="code">Sign-in code</label>
+      <input type="text" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required autofocus />
+    </div>
+    <button type="submit" class="btn btn-primary">Verify</button>
+  </form>
+  <p><a href="{{ url_for('admin.login') }}">Start again</a></p>
+</section>
+{% endblock %}

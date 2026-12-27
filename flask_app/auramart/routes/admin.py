@@ -28,6 +28,7 @@ from ..db import (
     update_order_status,
 )
 from ..payments import PAYMENT_STATUSES, is_safe_https_url
+from .. import otp
 from ..security import (
     check_admin_password,
     get_client_ip,
@@ -96,6 +97,14 @@ def login():
 
         password = request.form.get("password", "")
         if check_admin_password(password, db):
+            if otp.enabled():
+                session.clear()
+                error = otp.issue(db, current_app.config["SECRET_KEY"])
+                if error:
+                    flash(error, "error")
+                    return redirect(url_for("admin.login"))
+                session["otp_pending"] = True
+                return redirect(url_for("admin.verify_code"))
             reset_login_attempts(client_ip)
             rotate_admin_session()
             flash("Welcome back to the Owner Dashboard.", "success")
@@ -106,6 +115,22 @@ def login():
         return render_template("login.html", setup_required=False), 401
 
     return render_template("login.html", setup_required=setup_required)
+
+
+@bp.route("/login/verify", methods=["GET", "POST"])
+def verify_code():
+    if not session.get("otp_pending"):
+        return redirect(url_for("admin.login"))
+    if request.method == "POST":
+        if not verify_csrf():
+            flash("Invalid form session. Please try again.", "error")
+        elif otp.verify(get_db(), current_app.config["SECRET_KEY"], request.form.get("code", "").strip()):
+            reset_login_attempts(get_client_ip())
+            rotate_admin_session()
+            return redirect(url_for("admin.dashboard"))
+        else:
+            flash("That code is wrong or expired.", "error")
+    return render_template("otp.html")
 
 
 @bp.route("/logout", methods=["POST"])
