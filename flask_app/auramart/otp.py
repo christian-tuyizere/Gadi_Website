@@ -16,6 +16,11 @@ def enabled():
     return all(os.environ.get(k, "").strip() for k in ENV)
 
 
+def misconfigured():
+    """Some email settings exist but not all: refuse sign-in instead of skipping the code."""
+    return any(os.environ.get(k, "").strip() for k in ENV) and not enabled()
+
+
 def _digest(key, code):
     return hmac.new(str(key).encode(), code.encode(), hashlib.sha256).hexdigest()
 

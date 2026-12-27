@@ -43,6 +43,11 @@ class HardeningTests(unittest.TestCase):
                 from auramart.db import get_db
                 self.assertFalse(otp.verify(get_db(), self.app.config["SECRET_KEY"], codes[0]))
 
+    def test_incomplete_email_settings_block_sign_in(self):
+        with mock.patch.dict(os.environ, {**ENV, "BREVO_API_KEY": ""}):
+            self.post("/login", email="a@example.com", password="correct-horse")
+            self.assertEqual(self.client.get("/admin").status_code, 302)
+
     def test_deleted_product_stays_deleted(self):
         import sqlite3
         conn = sqlite3.connect(self.path)

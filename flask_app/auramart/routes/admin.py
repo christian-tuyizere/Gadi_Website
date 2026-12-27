@@ -106,6 +106,9 @@ def login():
         expected = os.environ.get("ADMIN_EMAIL", "").strip().lower()
         email_ok = not expected or request.form.get("email", "").strip().lower() == expected
         if check_admin_password(password, db) and email_ok:
+            if otp.misconfigured():
+                flash("Email code settings are incomplete. Sign-in is blocked until they are fixed.", "error")
+                return redirect(url_for("admin.login"))
             if otp.enabled():
                 session.clear()
                 error = otp.issue(db, current_app.config["SECRET_KEY"])
